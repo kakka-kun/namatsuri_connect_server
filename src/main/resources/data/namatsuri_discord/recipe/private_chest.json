@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "c:chests/wooden"
+    },
+    {
+      "item": "minecraft:stone_button"
+    }
+  ],
+  "result": {
+    "id": "minecraft:chest",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": "{namatsuri_private_chest:1b}",
+      "minecraft:custom_name": "{\"text\":\"🔒 プライベートチェスト\",\"color\":\"gold\",\"bold\":true,\"italic\":false}",
+      "minecraft:lore": [
+        "{\"text\":\"設置した本人だけが開封・破壊できる保護チェスト\",\"color\":\"white\",\"italic\":false}",
+        "{\"text\":\"• 上限: 1人3枠まで（ラージチェストは2枠消費）\",\"color\":\"gray\",\"italic\":false}",
+        "{\"text\":\"• 持ち運び (Carry-On) 不可\",\"color\":\"gray\",\"italic\":false}"
+      ],
+      "minecraft:enchantment_glint_override": true
+    }
+  }
+}

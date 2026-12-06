@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "com.namatsuri.discordlink.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "PlayerListMixin",
+    "ServerGamePacketListenerImplMixin"
+  ],
+  "client": [],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

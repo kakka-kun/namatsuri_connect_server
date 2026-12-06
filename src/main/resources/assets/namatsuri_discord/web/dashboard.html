@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Namatsuri Server Analytics</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --bg-card: rgba(17, 25, 45, 0.76);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(99, 179, 237, 0.35);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --yellow: #fbbf24;
+      --red: #f87171;
+      --purple: #a78bfa;
+      --gold: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 38%),
+        radial-gradient(circle at 85% 15%, rgba(167, 139, 250, 0.12), transparent 40%),
+        radial-gradient(circle at 50% 90%, rgba(52, 211, 153, 0.08), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 24px 40px;
+    }
+    .container { max-width: 1380px; margin: 0 auto; }
+
+    /* Header */
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 16px 20px; margin-bottom: 20px;
+      background: var(--bg-card); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 16px;
+    }
+    .title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #080d1a;
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+    }
+    .title-group h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    }
+    .pill.live { color: var(--green); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+    .pill.event { color: var(--gold); border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.12); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.82); } }
+
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      background: rgba(56, 189, 248, 0.15); color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 10px;
+      padding: 7px 14px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: rgba(56, 189, 248, 0.25); transform: translateY(-1px); }
+    .toggle-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--bg-card); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .card:hover { border-color: var(--border-hover); }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+    .kpi-value { font-size: 1.9rem; font-weight: 800; line-height: 1.15; margin-bottom: 6px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); }
+    .bar-track { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 10px; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--purple)); transition: width 0.35s ease; }
+
+    /* Charts Grid */
+    .charts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+    @media (max-width: 980px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .chart-title { font-size: 0.96rem; font-weight: 700; }
+    .chart-sub { font-size: 0.76rem; color: var(--muted); }
+    .canvas-wrap { position: relative; width: 100%; height: 240px; }
+    canvas { width: 100%; height: 100%; display: block; }
+    .tooltip {
+      position: absolute; pointer-events: none; display: none;
+      background: rgba(8, 13, 26, 0.94); border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 8px; padding: 7px 10px; font-size: 0.75rem; line-height: 1.45;
+      color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,0.45); z-index: 10; white-space: nowrap;
+    }
+
+    .tabs { display: inline-flex; gap: 4px; background: rgba(255,255,255,0.04); padding: 3px; border-radius: 9px; border: 1px solid var(--border); }
+    .tab {
+      border: none; background: transparent; color: var(--muted); font-size: 0.74rem; font-weight: 600;
+      padding: 4px 9px; border-radius: 7px; cursor: pointer;
+    }
+    .tab.active { background: rgba(56, 189, 248, 0.2); color: var(--accent); }
+
+    /* Player Explorer */
+    .explorer-grid { display: grid; grid-template-columns: 1fr 330px; gap: 16px; }
+    @media (max-width: 1100px) { .explorer-grid { grid-template-columns: 1fr; } }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .input, .select {
+      background: rgba(15, 23, 42, 0.85); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; font-size: 0.82rem; outline: none;
+    }
+    .input:focus, .select:focus { border-color: var(--accent); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    tbody tr { cursor: pointer; transition: background 0.12s ease; }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.08); }
+    tbody tr.selected { background: rgba(56, 189, 248, 0.14); }
+    .player-cell { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+    .avatar { width: 26px; height: 26px; border-radius: 6px; background: #1e293b; object-fit: cover; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+    .badge.on { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .badge.off { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+    .badge.rec { background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+    .badge.part { background: rgba(167, 139, 250, 0.15); color: var(--purple); }
+    .badge.mod-on { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .badge.mod-off { background: rgba(251, 191, 36, 0.14); color: var(--yellow); }
+
+    /* Detail Card */
+    .detail-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+    .detail-avatar { width: 52px; height: 52px; border-radius: 12px; background: #1e293b; border: 1px solid var(--border); }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .stat-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .stat-box .k { font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
+    .stat-box .v { font-size: 1.05rem; font-weight: 700; }
+    .empty { color: var(--muted); font-size: 0.85rem; padding: 24px 0; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="title-group">
+        <div class="logo">N</div>
+        <div>
+          <h1 id="serverName">Namatsuri Server Analytics</h1>
+          <div style="font-size:0.76rem;color:var(--muted)" id="serverMeta">読み込み中...</div>
+        </div>
+        <span class="pill live"><span class="dot"></span>LIVE</span>
+        <span class="pill event" id="eventBadge" style="display:none">イベント開催中</span>
+      </div>
+      <div class="controls">
+        <label class="toggle-label"><input type="checkbox" id="autoRefresh" checked /> 自動更新 (5秒)</label>
+        <button class="btn" id="refreshBtn">今すぐ更新</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">オンライン参加者</div>
+        <div class="kpi-value" id="kpiOnline">- / -</div>
+        <div class="kpi-sub" id="kpiOnlineSub">ピーク: - 人 | セッション累計: - 人</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">平均 TPS / 現在 TPS</div>
+        <div class="kpi-value" id="kpiTps">-</div>
+        <div class="kpi-sub" id="kpiMspt">平均 MSPT: - ms</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">全員の平均 Ping</div>
+        <div class="kpi-value" id="kpiPing">-</div>
+        <div class="kpi-sub" id="kpiPingSub">履歴平均: - ms | 現在最大: - ms</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">総キル数 / 総デス数</div>
+        <div class="kpi-value" id="kpiKills">-</div>
+        <div class="kpi-sub" id="kpiKillsSub">Mob: - | PvP: - | デス: -</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">JVM メモリ使用量</div>
+        <div class="kpi-value" id="kpiHeap">- MB</div>
+        <div class="bar-track"><div class="bar-fill" id="heapBar" style="width:0%"></div></div>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">TPS &amp; MSPT 推移</div>
+            <div class="chart-sub">シアン: TPS (最大20) / 破線: 平均TPS / 紫: MSPT</div>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="tpsChart"></canvas>
+          <div class="tooltip" id="tpsTip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">参加者数 推移</div>
+            <div class="chart-sub">エメラルド: オンライン人数</div>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="playersChart"></canvas>
+          <div class="tooltip" id="playersTip"></div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">全員の平均 Ping 推移</div>
+            <div class="chart-sub">オレンジ: 全員平均Ping (ms) / 破線: 履歴平均 / 赤: 最大Ping</div>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="pingChart"></canvas>
+          <div class="tooltip" id="pingTip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">プレイヤー別 キル数ランキング</div>
+            <div class="chart-sub">シアン: Mobキル / オレンジ: PvPキル</div>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="killsChart"></canvas>
+          <div class="tooltip" id="killsTip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">プレイヤー別 指標比較</div>
+            <div class="chart-sub">タブで比較項目を切り替え</div>
+          </div>
+          <div class="tabs" id="compareTabs">
+            <button class="tab active" data-metric="playTimeSeconds">プレイ時間</button>
+            <button class="tab" data-metric="distanceMeters">移動距離</button>
+            <button class="tab" data-metric="deaths">デス数</button>
+            <button class="tab" data-metric="pingMs">Ping</button>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="compareChart"></canvas>
+          <div class="tooltip" id="compareTip"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="explorer-grid">
+      <div class="card">
+        <div class="toolbar">
+          <div class="chart-title">プレイヤー詳細一覧</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input class="input" id="searchInput" type="text" placeholder="プレイヤー名で検索..." />
+            <label class="toggle-label"><input type="checkbox" id="onlineOnly" /> オンラインのみ</label>
+            <select class="select" id="modFilter">
+              <option value="all">MOD: すべて</option>
+              <option value="yes">MOD導入済のみ</option>
+              <option value="no">MOD未導入のみ</option>
+            </select>
+            <select class="select" id="sortSelect">
+              <option value="online">オンライン優先</option>
+              <option value="kills">キル数順</option>
+              <option value="playtime">プレイ時間順</option>
+              <option value="deaths">デス数順</option>
+              <option value="ping">Ping順</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>プレイヤー</th>
+                <th>状態</th>
+                <th>モード</th>
+                <th>MOD導入</th>
+                <th>Ping</th>
+                <th>Mobキル</th>
+                <th>PvPキル</th>
+                <th>デス</th>
+                <th>K/D</th>
+                <th>プレイ時間</th>
+                <th>移動距離</th>
+              </tr>
+            </thead>
+            <tbody id="playerTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="detailCard">
+        <div class="chart-title" style="margin-bottom:12px">プレイヤー詳細</div>
+        <div id="detailContent" class="empty">左の表からプレイヤーを選択してください</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let latestData = null;
+    let selectedUuid = null;
+    let compareMetric = 'playTimeSeconds';
+
+    const fmtDuration = (sec) => {
+      sec = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${s}s`;
+      return `${s}s`;
+    };
+    const fmtDist = (m) => m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m} m`;
+    const fmtTime = (ms) => new Date(ms).toLocaleTimeString('ja-JP', { hour12: false });
+    const tpsColor = (t) => t >= 19 ? 'var(--green)' : (t >= 17 ? 'var(--yellow)' : 'var(--red)');
+    const pingColor = (p) => p < 80 ? 'var(--green)' : (p < 150 ? 'var(--yellow)' : 'var(--red)');
+
+    async function fetchAnalytics() {
+      try {
+        const res = await fetch('/api/analytics', { cache: 'no-store' });
+        const data = await res.json();
+        if (!data || !data.summary) return;
+        latestData = data;
+        renderAll();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function renderAll() {
+      const { summary, history, players } = latestData;
+      document.getElementById('serverName').textContent = summary.serverName || 'Namatsuri Server Analytics';
+      document.getElementById('serverMeta').textContent =
+        `MC ${summary.mcVersion} | 稼働時間: ${fmtDuration(summary.uptimeSeconds)} | 更新間隔: ${summary.sampleIntervalSeconds}秒`;
+      const badge = document.getElementById('eventBadge');
+      if (summary.eventStatus === 'BOSS_BATTLE') {
+        badge.style.display = 'inline-flex';
+        badge.textContent = '強敵ボス戦イベント';
+      } else if (summary.eventStatus === 'BOSS_PREPARING') {
+        badge.style.display = 'inline-flex';
+        badge.textContent = '緊急ボスイベント準備中';
+      } else if (summary.eventStatus === 'PAUSED') {
+        badge.style.display = 'inline-flex';
+        badge.textContent = '一時停止中 (HUD非表示)';
+      } else if (summary.eventActive) {
+        badge.style.display = 'inline-flex';
+        badge.textContent = 'イベント進行中';
+      } else {
+        badge.style.display = 'none';
+      }
+
+      document.getElementById('kpiOnline').textContent = `${summary.onlinePlayers} / ${summary.maxPlayers}`;
+      document.getElementById('kpiOnlineSub').textContent =
+        `ピーク: ${summary.peakOnlinePlayers}人 | MOD導入: ${summary.visualModOnlinePlayers ?? 0}/${summary.onlinePlayers}人 | 累計: ${summary.totalTrackedPlayers}人`;
+
+      const tpsEl = document.getElementById('kpiTps');
+      tpsEl.innerHTML = `<span style="color:${tpsColor(summary.averageTps)}">${summary.averageTps.toFixed(2)}</span> <span style="font-size:1rem;color:var(--muted)">/ ${summary.currentTps.toFixed(2)}</span>`;
+      document.getElementById('kpiMspt').textContent =
+        `セッション平均TPS: ${summary.sessionAverageTps.toFixed(2)} | 平均MSPT: ${summary.averageMspt.toFixed(2)} ms`;
+
+      const pingEl = document.getElementById('kpiPing');
+      const curPing = summary.currentAveragePingMs ?? 0;
+      const histPing = summary.historyAveragePingMs ?? 0;
+      const maxPing = summary.currentMaxPingMs ?? 0;
+      pingEl.innerHTML = summary.onlinePlayers > 0
+        ? `<span style="color:${pingColor(curPing)}">${curPing.toFixed(1)} ms</span>`
+        : `<span style="color:var(--muted)">-</span>`;
+      document.getElementById('kpiPingSub').textContent =
+        `履歴平均: ${histPing.toFixed(1)} ms | 現在最大: ${maxPing} ms`;
+
+      const totalKills = summary.totalMobKills + summary.totalPlayerKills;
+      document.getElementById('kpiKills').textContent = `${totalKills} / ${summary.totalDeaths}`;
+      document.getElementById('kpiKillsSub').textContent =
+        `Mob: ${summary.totalMobKills} | PvP: ${summary.totalPlayerKills} | デス: ${summary.totalDeaths}`;
+
+      document.getElementById('kpiHeap').textContent = `${summary.heapUsedMb} / ${summary.heapMaxMb} MB`;
+      const heapPct = summary.heapMaxMb > 0 ? Math.min(100, (summary.heapUsedMb / summary.heapMaxMb) * 100) : 0;
+      document.getElementById('heapBar').style.width = `${heapPct.toFixed(1)}%`;
+
+      drawTpsChart(history, summary.averageTps);
+      drawPlayersChart(history, summary.maxPlayers);
+      drawPingChart(history, summary.historyAveragePingMs ?? 0);
+      drawKillsChart(players);
+      drawCompareChart(players);
+      renderTable(players);
+      renderDetail(players);
+    }
+
+    function setupCanvas(id) {
+      const canvas = document.getElementById(id);
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(180, Math.floor(rect.height * dpr));
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { canvas, ctx, w: rect.width, h: rect.height };
+    }
+
+    function drawTpsChart(history, avgTps) {
+      const { canvas, ctx, w, h } = setupCanvas('tpsChart');
+      const pad = { l: 38, r: 14, t: 14, b: 24 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      for (let v = 0; v <= 20; v += 5) {
+        const y = pad.t + ch - (v / 20) * ch;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(String(v), 8, y + 4);
+      }
+      if (!history || history.length === 0) return;
+
+      const avgY = pad.t + ch - (Math.min(20, avgTps) / 20) * ch;
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+      ctx.beginPath(); ctx.moveTo(pad.l, avgY); ctx.lineTo(w - pad.r, avgY); ctx.stroke();
+      ctx.restore();
+
+      const pts = history.map((pt, i) => ({
+        x: pad.l + (history.length === 1 ? cw / 2 : (i / (history.length - 1)) * cw),
+        y: pad.t + ch - (Math.min(20, Math.max(0, pt.tps)) / 20) * ch,
+        pt
+      }));
+
+      const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pad.t + ch);
+      pts.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, pad.t + ch);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      attachLineTooltip(canvas, 'tpsTip', pts, p =>
+        `時刻: ${fmtTime(p.pt.epochMs)}<br>TPS: <b>${p.pt.tps.toFixed(2)}</b><br>MSPT: ${p.pt.mspt.toFixed(2)} ms`
+      );
+    }
+
+    function drawPlayersChart(history, maxPlayers) {
+      const { canvas, ctx, w, h } = setupCanvas('playersChart');
+      const pad = { l: 38, r: 14, t: 14, b: 24 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+      ctx.clearRect(0, 0, w, h);
+
+      const maxVal = Math.max(5, ...((history || []).map(p => p.onlinePlayers)), Math.min(maxPlayers || 10, 20));
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const v = Math.round((maxVal * i) / 4);
+        const y = pad.t + ch - (i / 4) * ch;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(String(v), 8, y + 4);
+      }
+      if (!history || history.length === 0) return;
+
+      const pts = history.map((pt, i) => ({
+        x: pad.l + (history.length === 1 ? cw / 2 : (i / (history.length - 1)) * cw),
+        y: pad.t + ch - (pt.onlinePlayers / maxVal) * ch,
+        pt
+      }));
+
+      const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
+      grad.addColorStop(0, 'rgba(52, 211, 153, 0.35)');
+      grad.addColorStop(1, 'rgba(52, 211, 153, 0.0)');
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pad.t + ch);
+      pts.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, pad.t + ch);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      attachLineTooltip(canvas, 'playersTip', pts, p =>
+        `時刻: ${fmtTime(p.pt.epochMs)}<br>オンライン: <b>${p.pt.onlinePlayers}人</b>`
+      );
+    }
+
+    function drawPingChart(history, historyAvgPing) {
+      const { canvas, ctx, w, h } = setupCanvas('pingChart');
+      const pad = { l: 44, r: 14, t: 14, b: 24 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+      ctx.clearRect(0, 0, w, h);
+
+      const observedMax = Math.max(50, ...((history || []).map(p => Math.max(p.averagePingMs || 0, p.maxPingMs || 0))));
+      const maxVal = Math.ceil(observedMax / 25) * 25;
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        const v = Math.round((maxVal * i) / 4);
+        const y = pad.t + ch - (i / 4) * ch;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(`${v}ms`, 4, y + 4);
+      }
+      if (!history || history.length === 0) return;
+
+      const avgY = pad.t + ch - (Math.min(maxVal, historyAvgPing || 0) / maxVal) * ch;
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.beginPath(); ctx.moveTo(pad.l, avgY); ctx.lineTo(w - pad.r, avgY); ctx.stroke();
+      ctx.restore();
+
+      const pts = history.map((pt, i) => ({
+        x: pad.l + (history.length === 1 ? cw / 2 : (i / (history.length - 1)) * cw),
+        y: pad.t + ch - (Math.min(maxVal, pt.averagePingMs || 0) / maxVal) * ch,
+        yMax: pad.t + ch - (Math.min(maxVal, pt.maxPingMs || 0) / maxVal) * ch,
+        pt
+      }));
+
+      ctx.beginPath();
+      pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.yMax) : ctx.lineTo(p.x, p.yMax));
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
+      grad.addColorStop(0, 'rgba(251, 191, 36, 0.35)');
+      grad.addColorStop(1, 'rgba(251, 191, 36, 0.0)');
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pad.t + ch);
+      pts.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, pad.t + ch);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.beginPath();
+      pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      attachLineTooltip(canvas, 'pingTip', pts, p =>
+        `時刻: ${fmtTime(p.pt.epochMs)}<br>平均Ping: <b>${(p.pt.averagePingMs || 0).toFixed(1)} ms</b><br>最大Ping: ${p.pt.maxPingMs || 0} ms<br>オンライン: ${p.pt.onlinePlayers}人`
+      );
+    }
+
+    function drawKillsChart(players) {
+      const { canvas, ctx, w, h } = setupCanvas('killsChart');
+      ctx.clearRect(0, 0, w, h);
+      const top = [...(players || [])].sort((a, b) => b.totalKills - a.totalKills).slice(0, 7);
+      if (top.length === 0) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+        ctx.fillText('データがありません', 16, 32);
+        return;
+      }
+      const maxVal = Math.max(1, ...top.map(p => p.totalKills));
+      const padL = 96, padR = 44, rowH = Math.min(30, (h - 16) / top.length);
+      ctx.font = '12px sans-serif';
+      top.forEach((p, i) => {
+        const y = 10 + i * rowH;
+        const barW = w - padL - padR;
+        const mobW = (p.mobKills / maxVal) * barW;
+        const pvpW = (p.playerKills / maxVal) * barW;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(p.name.slice(0, 12), 8, y + 15);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillRect(padL, y + 4, barW, 14);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(padL, y + 4, mobW, 14);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(padL + mobW, y + 4, pvpW, 14);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(String(p.totalKills), padL + mobW + pvpW + 6, y + 15);
+      });
+    }
+
+    function drawCompareChart(players) {
+      const { canvas, ctx, w, h } = setupCanvas('compareChart');
+      ctx.clearRect(0, 0, w, h);
+      const top = [...(players || [])].sort((a, b) => (b[compareMetric] || 0) - (a[compareMetric] || 0)).slice(0, 7);
+      if (top.length === 0) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+        ctx.fillText('データがありません', 16, 32);
+        return;
+      }
+      const maxVal = Math.max(1, ...top.map(p => p[compareMetric] || 0));
+      const padL = 96, padR = 64, rowH = Math.min(30, (h - 16) / top.length);
+      ctx.font = '12px sans-serif';
+      top.forEach((p, i) => {
+        const val = p[compareMetric] || 0;
+        const y = 10 + i * rowH;
+        const barW = w - padL - padR;
+        const fillW = (val / maxVal) * barW;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(p.name.slice(0, 12), 8, y + 15);
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillRect(padL, y + 4, barW, 14);
+        ctx.fillStyle = '#a78bfa';
+        ctx.fillRect(padL, y + 4, fillW, 14);
+        const label = compareMetric === 'playTimeSeconds' ? fmtDuration(val)
+          : compareMetric === 'distanceMeters' ? fmtDist(val)
+          : compareMetric === 'pingMs' ? `${val}ms` : String(val);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(label, padL + fillW + 6, y + 15);
+      });
+    }
+
+    function attachLineTooltip(canvas, tipId, pts, formatFn) {
+      const tip = document.getElementById(tipId);
+      canvas.onmousemove = (e) => {
+        if (!pts.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        let nearest = pts[0], minDist = Math.abs(mx - pts[0].x);
+        for (const p of pts) {
+          const d = Math.abs(mx - p.x);
+          if (d < minDist) { minDist = d; nearest = p; }
+        }
+        tip.innerHTML = formatFn(nearest);
+        tip.style.display = 'block';
+        tip.style.left = `${Math.min(rect.width - 140, Math.max(8, nearest.x + 10))}px`;
+        tip.style.top = `${Math.max(8, nearest.y - 42)}px`;
+      };
+      canvas.onmouseleave = () => { tip.style.display = 'none'; };
+    }
+
+    function renderTable(players) {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const onlineOnly = document.getElementById('onlineOnly').checked;
+      const modFilter = document.getElementById('modFilter').value;
+      const sort = document.getElementById('sortSelect').value;
+
+      let list = (players || []).filter(p =>
+        (!onlineOnly || p.online)
+        && (!q || p.name.toLowerCase().includes(q))
+        && (modFilter === 'all' || (modFilter === 'yes' ? p.hasVisualMod : !p.hasVisualMod))
+      );
+      list.sort((a, b) => {
+        if (sort === 'kills') return b.totalKills - a.totalKills;
+        if (sort === 'playtime') return b.playTimeSeconds - a.playTimeSeconds;
+        if (sort === 'deaths') return b.deaths - a.deaths;
+        if (sort === 'ping') return b.pingMs - a.pingMs;
+        if (a.online !== b.online) return a.online ? -1 : 1;
+        return b.totalKills - a.totalKills;
+      });
+
+      const tbody = document.getElementById('playerTableBody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="empty">該当するプレイヤーがいません</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(p => `
+        <tr class="${selectedUuid === p.uuid ? 'selected' : ''}" data-uuid="${p.uuid}">
+          <td><div class="player-cell"><img class="avatar" src="${p.skinHeadUrl}" alt="" /><span>${p.name}</span></div></td>
+          <td><span class="badge ${p.online ? 'on' : 'off'}">${p.online ? 'ONLINE' : 'OFFLINE'}</span></td>
+          <td><span class="badge ${p.mode === 'RECORDING' ? 'rec' : 'part'}">${p.mode === 'RECORDING' ? '撮影' : '参加者'}</span></td>
+          <td><span class="badge ${p.hasVisualMod ? 'mod-on' : 'mod-off'}">${p.hasVisualMod ? '導入済' : '未導入'}</span></td>
+          <td style="color:${p.online ? pingColor(p.pingMs) : 'var(--muted)'}">${p.online ? p.pingMs + 'ms' : '-'}</td>
+          <td>${p.mobKills}</td>
+          <td>${p.playerKills}</td>
+          <td>${p.deaths}</td>
+          <td>${p.kdRatio.toFixed(2)}</td>
+          <td>${fmtDuration(p.playTimeSeconds)}</td>
+          <td>${fmtDist(p.distanceMeters)}</td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('tr[data-uuid]').forEach(tr => {
+        tr.onclick = () => { selectedUuid = tr.dataset.uuid; renderTable(players); renderDetail(players); };
+      });
+    }
+
+    function renderDetail(players) {
+      const box = document.getElementById('detailContent');
+      const p = (players || []).find(x => x.uuid === selectedUuid) || (players && players[0]);
+      if (!p) {
+        box.className = 'empty';
+        box.textContent = 'プレイヤーデータがまだありません';
+        return;
+      }
+      selectedUuid = p.uuid;
+      box.className = '';
+      box.innerHTML = `
+        <div class="detail-head">
+          <img class="detail-avatar" src="${p.skinHeadUrl}" alt="" />
+          <div>
+            <div style="font-size:1.1rem;font-weight:700">${p.name}</div>
+            <div style="font-size:0.74rem;color:var(--muted)">${p.dimension}</div>
+          </div>
+        </div>
+        <div class="detail-grid">
+          <div class="stat-box"><div class="k">HP / レベル</div><div class="v">${p.health} / ${p.maxHealth} (Lv.${p.expLevel})</div></div>
+          <div class="stat-box"><div class="k">Ping / Visual MOD</div><div class="v">${p.online ? p.pingMs + 'ms' : '-'} / ${p.hasVisualMod ? '導入' : '未導入'}</div></div>
+          <div class="stat-box"><div class="k">Mobキル / PvPキル</div><div class="v">${p.mobKills} / ${p.playerKills}</div></div>
+          <div class="stat-box"><div class="k">デス数 / K/D</div><div class="v">${p.deaths} / ${p.kdRatio.toFixed(2)}</div></div>
+          <div class="stat-box"><div class="k">総プレイ時間</div><div class="v">${fmtDuration(p.playTimeSeconds)}</div></div>
+          <div class="stat-box"><div class="k">総移動距離</div><div class="v">${fmtDist(p.distanceMeters)}</div></div>
+          <div class="stat-box"><div class="k">与ダメージ</div><div class="v">${p.damageDealt}</div></div>
+          <div class="stat-box"><div class="k">ジャンプ回数</div><div class="v">${p.jumps}</div></div>
+        </div>
+      `;
+    }
+
+    document.getElementById('refreshBtn').onclick = fetchAnalytics;
+    document.getElementById('searchInput').oninput = () => latestData && renderTable(latestData.players);
+    document.getElementById('onlineOnly').onchange = () => latestData && renderTable(latestData.players);
+    document.getElementById('modFilter').onchange = () => latestData && renderTable(latestData.players);
+    document.getElementById('sortSelect').onchange = () => latestData && renderTable(latestData.players);
+    document.querySelectorAll('#compareTabs .tab').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#compareTabs .tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        compareMetric = btn.dataset.metric;
+        if (latestData) drawCompareChart(latestData.players);
+      };
+    });
+
+    fetchAnalytics();
+    setInterval(() => {
+      if (document.getElementById('autoRefresh').checked) fetchAnalytics();
+    }, 5000);
+    window.addEventListener('resize', () => latestData && renderAll());
+  </script>
+</body>
+</html>
